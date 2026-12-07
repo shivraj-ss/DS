@@ -1,0 +1,157 @@
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <map>
+#include <string>
+#include <algorithm>
+#include <climits>
+#include <tuple>
+using namespace std;
+
+struct Flight { int u, v, cost; };
+
+/* Divide & Conquer: merge sort flights by cost */
+void mergeSort(vector<Flight> &v, int l, int r) {
+    if (l >= r) return;
+    int m = (l + r) / 2;
+    mergeSort(v, l, m);
+    mergeSort(v, m + 1, r);
+    inplace_merge(v.begin() + l, v.begin() + m + 1, v.begin() + r + 1,
+                  [](const Flight &a, const Flight &b) { return a.cost < b.cost; });
+}
+
+class AirlineNetwork {
+    vector<string> name;
+    map<string, int> id;
+    vector<vector<pair<int, int>>> adj;
+    vector<Flight> flights;
+
+    int get(const string &s) { auto it = id.find(s); return it == id.end() ? -1 : it->second; }
+    void dfsUtil(int u, vector<bool> &vis) {
+        vis[u] = true;
+        cout << name[u] << " ";
+        for (auto &e : adj[u]) if (!vis[e.first]) dfsUtil(e.first, vis);
+    }
+public:
+    void addAirport(const string &s) {
+        if (get(s) != -1) { cout << "Airport exists.\n"; return; }
+        id[s] = name.size();
+        name.push_back(s);
+        adj.emplace_back();
+        cout << "Airport added.\n";
+    }
+    void addFlight(const string &a, const string &b, int cost) {
+        int x = get(a), y = get(b);
+        if (x < 0 || y < 0) { cout << "Unknown airport.\n"; return; }
+        adj[x].push_back({y, cost});
+        adj[y].push_back({x, cost});
+        flights.push_back({x, y, cost});
+        cout << "Flight connection added.\n";
+    }
+    void bfs(const string &s) {
+        int st = get(s);
+        if (st < 0) { cout << "Unknown airport.\n"; return; }
+        vector<bool> vis(name.size(), false);
+        queue<int> q;
+        q.push(st); vis[st] = true;
+        cout << "BFS: ";
+        while (!q.empty()) {
+            int u = q.front(); q.pop();
+            cout << name[u] << " ";
+            for (auto &e : adj[u]) if (!vis[e.first]) { vis[e.first] = true; q.push(e.first); }
+        }
+        cout << endl;
+    }
+    void dfs(const string &s) {
+        int st = get(s);
+        if (st < 0) { cout << "Unknown airport.\n"; return; }
+        vector<bool> vis(name.size(), false);
+        cout << "DFS: ";
+        dfsUtil(st, vis);
+        cout << endl;
+    }
+    /* Greedy: Dijkstra */
+    void shortestRoute(const string &a, const string &b) {
+        int s = get(a), t = get(b), n = name.size();
+        if (s < 0 || t < 0) { cout << "Unknown airport.\n"; return; }
+        vector<int> dist(n, INT_MAX), par(n, -1);
+        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<>> pq;
+        dist[s] = 0; pq.push({0, s});
+        while (!pq.empty()) {
+            auto [d, u] = pq.top(); pq.pop();
+            if (d > dist[u]) continue;
+            for (auto &e : adj[u])
+                if (dist[u] + e.second < dist[e.first]) {
+                    dist[e.first] = dist[u] + e.second;
+                    par[e.first] = u;
+                    pq.push({dist[e.first], e.first});
+                }
+        }
+        if (dist[t] == INT_MAX) { cout << "No route available.\n"; return; }
+        vector<int> path;
+        for (int v = t; v != -1; v = par[v]) path.push_back(v);
+        reverse(path.begin(), path.end());
+        cout << "Shortest route: ";
+        for (size_t i = 0; i < path.size(); i++)
+            cout << name[path[i]] << (i + 1 < path.size() ? " -> " : "");
+        cout << "\nTotal cost/distance: " << dist[t] << endl;
+    }
+    /* Greedy: Prim's algorithm */
+    void minimumNetwork() {
+        int n = name.size();
+        if (n == 0) { cout << "No airports.\n"; return; }
+        vector<bool> in(n, false);
+        priority_queue<tuple<int, int, int>, vector<tuple<int, int, int>>, greater<>> pq;
+        pq.push({0, 0, -1});
+        int total = 0, cnt = 0;
+        cout << "Minimum-cost flight network (Prim's):\n";
+        while (!pq.empty()) {
+            auto [w, u, p] = pq.top(); pq.pop();
+            if (in[u]) continue;
+            in[u] = true; cnt++; total += w;
+            if (p != -1) cout << "  " << name[p] << " -- " << name[u] << " (" << w << ")\n";
+            for (auto &e : adj[u]) if (!in[e.first]) pq.push({e.second, e.first, u});
+        }
+        cout << "Total cost: " << total << endl;
+        if (cnt != n) cout << "Warning: not all airports are connected.\n";
+    }
+    void sortedFlights() {
+        vector<Flight> f = flights;
+        if (f.empty()) { cout << "No flights.\n"; return; }
+        mergeSort(f, 0, f.size() - 1);   // Divide & Conquer
+        cout << "Flights sorted by cost:\n";
+        for (auto &x : f) cout << "  " << name[x.u] << " <-> " << name[x.v] << " : " << x.cost << endl;
+    }
+    void display() {
+        for (size_t i = 0; i < name.size(); i++) {
+            cout << name[i] << ": ";
+            for (auto &e : adj[i]) cout << name[e.first] << "(" << e.second << ") ";
+            cout << endl;
+        }
+    }
+};
+
+int main() {
+    AirlineNetwork net;
+    int ch, w;
+    string a, b;
+    do {
+        cout << "\n===== AIRLINE ROUTE MANAGEMENT =====\n"
+             << "1. Add Airport\n2. Add Flight Connection\n3. BFS Exploration\n"
+             << "4. DFS Exploration\n5. Shortest Route (Dijkstra)\n"
+             << "6. Minimum-Cost Network (Prim)\n7. Sort Flights by Cost (D&C)\n"
+             << "8. Display Network\n0. Exit\nChoice: ";
+        cin >> ch;
+        switch (ch) {
+        case 1: cout << "Airport code: "; cin >> a; net.addAirport(a); break;
+        case 2: cout << "From To Cost: "; cin >> a >> b >> w; net.addFlight(a, b, w); break;
+        case 3: cout << "Start: "; cin >> a; net.bfs(a); break;
+        case 4: cout << "Start: "; cin >> a; net.dfs(a); break;
+        case 5: cout << "Source Destination: "; cin >> a >> b; net.shortestRoute(a, b); break;
+        case 6: net.minimumNetwork(); break;
+        case 7: net.sortedFlights(); break;
+        case 8: net.display(); break;
+        }
+    } while (ch != 0);
+    return 0;
+}
