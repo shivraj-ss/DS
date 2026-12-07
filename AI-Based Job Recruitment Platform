@@ -1,0 +1,181 @@
+#include <iostream>
+#include <queue>
+#include <vector>
+#include <string>
+#include <iomanip>
+using namespace std;
+
+struct Candidate {
+    int id;
+    string name;
+    double skill, interview;
+    double score() const { return 0.6 * skill + 0.4 * interview; }
+};
+
+struct Node {
+    Candidate c;
+    Node *left, *right;
+    Node(Candidate x) : c(x), left(nullptr), right(nullptr) {}
+};
+
+void show(const Candidate &c) {
+    cout << "ID: " << c.id << " | " << c.name
+         << " | Skill: " << c.skill
+         << " | Interview: " << c.interview
+         << " | Score: " << fixed << setprecision(2) << c.score() << endl;
+}
+
+/* ---------- Max Heap (ranking) ---------- */
+class MaxHeap {
+    vector<Candidate> h;
+    void up(int i) {
+        while (i > 0 && h[(i - 1) / 2].score() < h[i].score()) {
+            swap(h[i], h[(i - 1) / 2]);
+            i = (i - 1) / 2;
+        }
+    }
+    void down(int i) {
+        int n = h.size();
+        while (true) {
+            int l = 2 * i + 1, r = 2 * i + 2, m = i;
+            if (l < n && h[l].score() > h[m].score()) m = l;
+            if (r < n && h[r].score() > h[m].score()) m = r;
+            if (m == i) break;
+            swap(h[i], h[m]);
+            i = m;
+        }
+    }
+public:
+    void push(Candidate c) { h.push_back(c); up(h.size() - 1); }
+    bool empty() { return h.empty(); }
+    Candidate pop() {
+        Candidate top = h[0];
+        h[0] = h.back();
+        h.pop_back();
+        if (!h.empty()) down(0);
+        return top;
+    }
+};
+
+/* ---------- Binary Search Tree ---------- */
+class BST {
+    Node *root = nullptr;
+
+    Node *insert(Node *n, Candidate c, bool &ok) {
+        if (!n) { ok = true; return new Node(c); }
+        if (c.id < n->c.id) n->left = insert(n->left, c, ok);
+        else if (c.id > n->c.id) n->right = insert(n->right, c, ok);
+        return n;
+    }
+    Node *minNode(Node *n) { while (n->left) n = n->left; return n; }
+    Node *remove(Node *n, int id, bool &ok) {
+        if (!n) return nullptr;
+        if (id < n->c.id) n->left = remove(n->left, id, ok);
+        else if (id > n->c.id) n->right = remove(n->right, id, ok);
+        else {
+            ok = true;
+            if (!n->left) { Node *r = n->right; delete n; return r; }
+            if (!n->right) { Node *l = n->left; delete n; return l; }
+            Node *s = minNode(n->right);
+            int sid = s->c.id;
+            n->c = s->c;
+            bool d;
+            n->right = remove(n->right, sid, d);
+        }
+        return n;
+    }
+    Node *search(Node *n, int id) {
+        if (!n || n->c.id == id) return n;
+        return id < n->c.id ? search(n->left, id) : search(n->right, id);
+    }
+    void pre(Node *n)  { if (n) { show(n->c); pre(n->left); pre(n->right); } }
+    void in(Node *n)   { if (n) { in(n->left); show(n->c); in(n->right); } }
+    void post(Node *n) { if (n) { post(n->left); post(n->right); show(n->c); } }
+    void collect(Node *n, MaxHeap &h) {
+        if (n) { collect(n->left, h); h.push(n->c); collect(n->right, h); }
+    }
+public:
+    void add(Candidate c) {
+        bool ok = false;
+        root = insert(root, c, ok);
+        cout << (ok ? "Candidate added.\n" : "ID already exists.\n");
+    }
+    void update(int id, double skill, double interview) {
+        Node *n = search(root, id);
+        if (!n) { cout << "Candidate not found.\n"; return; }
+        n->c.skill = skill;
+        n->c.interview = interview;
+        cout << "Candidate updated.\n";
+    }
+    void remove(int id) {
+        bool ok = false;
+        root = remove(root, id, ok);
+        cout << (ok ? "Candidate removed.\n" : "Candidate not found.\n");
+    }
+    void find(int id) {
+        Node *n = search(root, id);
+        if (n) show(n->c); else cout << "Candidate not found.\n";
+    }
+    void preorder()  { cout << "\n--- Preorder ---\n";  pre(root); }
+    void inorder()   { cout << "\n--- Inorder ---\n";   in(root); }
+    void postorder() { cout << "\n--- Postorder ---\n"; post(root); }
+    void levelorder() {
+        cout << "\n--- Level-order ---\n";
+        if (!root) return;
+        queue<Node *> q;
+        q.push(root);
+        while (!q.empty()) {
+            Node *n = q.front(); q.pop();
+            show(n->c);
+            if (n->left) q.push(n->left);
+            if (n->right) q.push(n->right);
+        }
+    }
+    void ranking() {
+        cout << "\n--- Candidate Ranking (Best First) ---\n";
+        MaxHeap h;
+        collect(root, h);
+        int rank = 1;
+        while (!h.empty()) {
+            cout << "#" << rank++ << " ";
+            show(h.pop());
+        }
+    }
+};
+
+int main() {
+    BST tree;
+    int ch;
+    do {
+        cout << "\n===== RECRUITMENT PLATFORM =====\n"
+             << "1. Add Candidate\n2. Update Candidate\n3. Remove Candidate\n"
+             << "4. Search Candidate\n5. Preorder Report\n6. Inorder Report\n"
+             << "7. Postorder Report\n8. Level-order Report\n"
+             << "9. Rank Candidates (Heap)\n0. Exit\nChoice: ";
+        cin >> ch;
+        int id; string name; double s, i;
+        switch (ch) {
+        case 1:
+            cout << "ID: "; cin >> id;
+            cout << "Name: "; cin.ignore(); getline(cin, name);
+            cout << "Skill score (0-100): "; cin >> s;
+            cout << "Interview score (0-100): "; cin >> i;
+            tree.add({id, name, s, i});
+            break;
+        case 2:
+            cout << "ID: "; cin >> id;
+            cout << "New skill score: "; cin >> s;
+            cout << "New interview score: "; cin >> i;
+            tree.update(id, s, i);
+            break;
+        case 3: cout << "ID: "; cin >> id; tree.remove(id); break;
+        case 4: cout << "ID: "; cin >> id; tree.find(id); break;
+        case 5: tree.preorder(); break;
+        case 6: tree.inorder(); break;
+        case 7: tree.postorder(); break;
+        case 8: tree.levelorder(); break;
+        case 9: tree.ranking(); break;
+        }
+    } while (ch != 0);
+    return 0;
+}
