@@ -1,0 +1,130 @@
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <map>
+#include <string>
+#include <algorithm>
+#include <numeric>
+#include <climits>
+using namespace std;
+
+struct Edge { int u, v, w; };
+
+int findSet(vector<int> &p, int x) { return p[x] == x ? x : p[x] = findSet(p, p[x]); }
+
+class CourierNetwork {
+    vector<string> name;
+    map<string, int> id;
+    vector<vector<pair<int, int>>> adj;
+    vector<Edge> edges;
+
+    int get(const string &s) { auto it = id.find(s); return it == id.end() ? -1 : it->second; }
+public:
+    void addLocation(const string &s) {
+        if (get(s) != -1) { cout << "Location exists.\n"; return; }
+        id[s] = name.size();
+        name.push_back(s);
+        adj.emplace_back();
+        cout << "Location added.\n";
+    }
+    void addRoute(const string &a, const string &b, int w) {
+        int x = get(a), y = get(b);
+        if (x < 0 || y < 0) { cout << "Unknown location.\n"; return; }
+        adj[x].push_back({y, w});
+        adj[y].push_back({x, w});
+        edges.push_back({x, y, w});
+        cout << "Route added.\n";
+    }
+    /* All reachable delivery locations (BFS) */
+    void reachable(const string &s) {
+        int st = get(s);
+        if (st < 0) { cout << "Unknown location.\n"; return; }
+        vector<bool> vis(name.size(), false);
+        queue<int> q;
+        q.push(st); vis[st] = true;
+        cout << "Reachable from " << s << ": ";
+        bool any = false;
+        while (!q.empty()) {
+            int u = q.front(); q.pop();
+            if (u != st) { cout << name[u] << " "; any = true; }
+            for (auto &e : adj[u]) if (!vis[e.first]) { vis[e.first] = true; q.push(e.first); }
+        }
+        if (!any) cout << "(none)";
+        cout << endl;
+    }
+    /* Shortest delivery route (Dijkstra) */
+    void shortestRoute(const string &a, const string &b) {
+        int s = get(a), t = get(b), n = name.size();
+        if (s < 0 || t < 0) { cout << "Unknown location.\n"; return; }
+        vector<int> dist(n, INT_MAX), par(n, -1);
+        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<>> pq;
+        dist[s] = 0; pq.push({0, s});
+        while (!pq.empty()) {
+            auto [d, u] = pq.top(); pq.pop();
+            if (d > dist[u]) continue;
+            for (auto &e : adj[u])
+                if (dist[u] + e.second < dist[e.first]) {
+                    dist[e.first] = dist[u] + e.second;
+                    par[e.first] = u;
+                    pq.push({dist[e.first], e.first});
+                }
+        }
+        if (dist[t] == INT_MAX) { cout << "No delivery route exists.\n"; return; }
+        vector<int> path;
+        for (int v = t; v != -1; v = par[v]) path.push_back(v);
+        reverse(path.begin(), path.end());
+        cout << "Shortest delivery route: ";
+        for (size_t i = 0; i < path.size(); i++)
+            cout << name[path[i]] << (i + 1 < path.size() ? " -> " : "");
+        cout << "\nTotal distance: " << dist[t] << endl;
+    }
+    /* Minimum-cost transportation network (Kruskal) */
+    void minimumNetwork() {
+        int n = name.size();
+        vector<Edge> e = edges;
+        sort(e.begin(), e.end(), [](const Edge &a, const Edge &b) { return a.w < b.w; });
+        vector<int> p(n);
+        iota(p.begin(), p.end(), 0);
+        int total = 0, cnt = 0;
+        cout << "Minimum-cost transportation network:\n";
+        for (auto &x : e) {
+            int a = findSet(p, x.u), b = findSet(p, x.v);
+            if (a != b) {
+                p[a] = b;
+                total += x.w; cnt++;
+                cout << "  " << name[x.u] << " -- " << name[x.v] << " (" << x.w << ")\n";
+            }
+        }
+        cout << "Total cost: " << total << endl;
+        if (n > 0 && cnt != n - 1) cout << "Warning: network is not fully connected.\n";
+    }
+    void display() {
+        for (size_t i = 0; i < name.size(); i++) {
+            cout << name[i] << ": ";
+            for (auto &e : adj[i]) cout << name[e.first] << "(" << e.second << ") ";
+            cout << endl;
+        }
+    }
+};
+
+int main() {
+    CourierNetwork net;
+    int ch, w;
+    string a, b;
+    do {
+        cout << "\n===== COURIER ROUTE OPTIMIZATION =====\n"
+             << "1. Add Location (Warehouse/Delivery Center)\n2. Add Route\n"
+             << "3. Reachable Locations\n4. Shortest Delivery Route\n"
+             << "5. Minimum-Cost Network\n6. Display Network\n0. Exit\nChoice: ";
+        cin >> ch;
+        switch (ch) {
+        case 1: cout << "Name: "; cin >> a; net.addLocation(a); break;
+        case 2: cout << "From To Distance: "; cin >> a >> b >> w; net.addRoute(a, b, w); break;
+        case 3: cout << "Start: "; cin >> a; net.reachable(a); break;
+        case 4: cout << "Source Destination: "; cin >> a >> b; net.shortestRoute(a, b); break;
+        case 5: net.minimumNetwork(); break;
+        case 6: net.display(); break;
+        }
+    } while (ch != 0);
+    return 0;
+}
