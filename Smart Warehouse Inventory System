@@ -1,0 +1,179 @@
+#include <iostream>
+#include <queue>
+#include <vector>
+#include <string>
+using namespace std;
+
+struct Product {
+    int id;
+    string name;
+    int qty, minLevel;
+    int urgency() const { return minLevel - qty; }   // higher = more urgent
+};
+
+struct Node {
+    Product p;
+    Node *left, *right;
+    Node(Product x) : p(x), left(nullptr), right(nullptr) {}
+};
+
+void show(const Product &p) {
+    cout << "ID: " << p.id << " | " << p.name << " | Qty: " << p.qty
+         << " | Min: " << p.minLevel << endl;
+}
+
+/* Binary max-heap for urgent restocking */
+class RestockHeap {
+    vector<Product> h;
+    void up(int i) {
+        while (i > 0 && h[(i - 1) / 2].urgency() < h[i].urgency()) {
+            swap(h[i], h[(i - 1) / 2]);
+            i = (i - 1) / 2;
+        }
+    }
+    void down(int i) {
+        int n = h.size();
+        while (true) {
+            int l = 2 * i + 1, r = 2 * i + 2, m = i;
+            if (l < n && h[l].urgency() > h[m].urgency()) m = l;
+            if (r < n && h[r].urgency() > h[m].urgency()) m = r;
+            if (m == i) break;
+            swap(h[i], h[m]);
+            i = m;
+        }
+    }
+public:
+    void push(Product p) { h.push_back(p); up(h.size() - 1); }
+    bool empty() { return h.empty(); }
+    Product pop() {
+        Product t = h[0];
+        h[0] = h.back();
+        h.pop_back();
+        if (!h.empty()) down(0);
+        return t;
+    }
+};
+
+class Inventory {
+    Node *root = nullptr;
+    RestockHeap heap;
+
+    Node *insert(Node *n, Product p, bool &ok) {
+        if (!n) { ok = true; return new Node(p); }
+        if (p.id < n->p.id) n->left = insert(n->left, p, ok);
+        else if (p.id > n->p.id) n->right = insert(n->right, p, ok);
+        return n;
+    }
+    Node *minNode(Node *n) { while (n->left) n = n->left; return n; }
+    Node *remove(Node *n, int id, bool &ok) {
+        if (!n) return nullptr;
+        if (id < n->p.id) n->left = remove(n->left, id, ok);
+        else if (id > n->p.id) n->right = remove(n->right, id, ok);
+        else {
+            ok = true;
+            if (!n->left) { Node *r = n->right; delete n; return r; }
+            if (!n->right) { Node *l = n->left; delete n; return l; }
+            Node *s = minNode(n->right);
+            n->p = s->p;
+            bool d;
+            n->right = remove(n->right, s->p.id, d);
+        }
+        return n;
+    }
+    Node *search(Node *n, int id) {
+        if (!n || n->p.id == id) return n;
+        return id < n->p.id ? search(n->left, id) : search(n->right, id);
+    }
+    void pre(Node *n)  { if (n) { show(n->p); pre(n->left); pre(n->right); } }
+    void in(Node *n)   { if (n) { in(n->left); show(n->p); in(n->right); } }
+    void post(Node *n) { if (n) { post(n->left); post(n->right); show(n->p); } }
+    void scan(Node *n) {
+        if (!n) return;
+        scan(n->left);
+        if (n->p.qty < n->p.minLevel) heap.push(n->p);
+        scan(n->right);
+    }
+public:
+    void add(Product p) {
+        bool ok = false;
+        root = insert(root, p, ok);
+        cout << (ok ? "Product added.\n" : "Product ID already exists.\n");
+    }
+    void remove(int id) {
+        bool ok = false;
+        root = remove(root, id, ok);
+        cout << (ok ? "Product removed.\n" : "Product not found.\n");
+    }
+    void find(int id) {
+        Node *n = search(root, id);
+        if (n) show(n->p); else cout << "Product not found.\n";
+    }
+    void updateQty(int id, int q) {
+        Node *n = search(root, id);
+        if (!n) { cout << "Product not found.\n"; return; }
+        n->p.qty = q;
+        cout << "Stock updated.\n";
+    }
+    void preorder()  { cout << "\n--- Preorder ---\n";  pre(root); }
+    void inorder()   { cout << "\n--- Inorder ---\n";   in(root); }
+    void postorder() { cout << "\n--- Postorder ---\n"; post(root); }
+    void levelorder() {
+        cout << "\n--- Level-order ---\n";
+        if (!root) return;
+        queue<Node *> q;
+        q.push(root);
+        while (!q.empty()) {
+            Node *n = q.front(); q.pop();
+            show(n->p);
+            if (n->left) q.push(n->left);
+            if (n->right) q.push(n->right);
+        }
+    }
+    void urgentRestock() {
+        heap = RestockHeap();
+        scan(root);
+        cout << "\n--- Urgent Restocking (Most Urgent First) ---\n";
+        if (heap.empty()) { cout << "No products need restocking.\n"; return; }
+        while (!heap.empty()) {
+            Product p = heap.pop();
+            show(p);
+            cout << "   -> Order at least " << p.minLevel - p.qty << " units\n";
+        }
+    }
+};
+
+int main() {
+    Inventory inv;
+    int ch;
+    do {
+        cout << "\n===== WAREHOUSE INVENTORY =====\n"
+             << "1. Add Product\n2. Remove Product\n3. Search Product\n"
+             << "4. Update Stock\n5. Preorder Report\n6. Inorder Report\n"
+             << "7. Postorder Report\n8. Level-order Report\n"
+             << "9. Urgent Restock (Heap)\n0. Exit\nChoice: ";
+        cin >> ch;
+        int id, q, m; string name;
+        switch (ch) {
+        case 1:
+            cout << "ID: "; cin >> id;
+            cout << "Name: "; cin.ignore(); getline(cin, name);
+            cout << "Quantity: "; cin >> q;
+            cout << "Minimum level: "; cin >> m;
+            inv.add({id, name, q, m});
+            break;
+        case 2: cout << "ID: "; cin >> id; inv.remove(id); break;
+        case 3: cout << "ID: "; cin >> id; inv.find(id); break;
+        case 4:
+            cout << "ID: "; cin >> id;
+            cout << "New quantity: "; cin >> q;
+            inv.updateQty(id, q);
+            break;
+        case 5: inv.preorder(); break;
+        case 6: inv.inorder(); break;
+        case 7: inv.postorder(); break;
+        case 8: inv.levelorder(); break;
+        case 9: inv.urgentRestock(); break;
+        }
+    } while (ch != 0);
+    return 0;
+}
