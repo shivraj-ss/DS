@@ -1,0 +1,151 @@
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <map>
+#include <string>
+#include <algorithm>
+#include <numeric>
+#include <climits>
+using namespace std;
+
+struct Edge { int u, v, w; };
+
+/* Divide & Conquer: merge sort on road lengths */
+void mergeSort(vector<Edge> &v, int l, int r) {
+    if (l >= r) return;
+    int m = (l + r) / 2;
+    mergeSort(v, l, m);
+    mergeSort(v, m + 1, r);
+    inplace_merge(v.begin() + l, v.begin() + m + 1, v.begin() + r + 1,
+                  [](const Edge &a, const Edge &b) { return a.w < b.w; });
+}
+
+int findSet(vector<int> &p, int x) { return p[x] == x ? x : p[x] = findSet(p, p[x]); }
+
+class CityMap {
+    vector<string> name;
+    map<string, int> id;
+    vector<vector<pair<int, int>>> adj;   // (neighbor, distance)
+    vector<Edge> edges;
+
+    int get(const string &s) { auto it = id.find(s); return it == id.end() ? -1 : it->second; }
+    void dfsUtil(int u, vector<bool> &vis) {
+        vis[u] = true;
+        cout << name[u] << " ";
+        for (auto &e : adj[u]) if (!vis[e.first]) dfsUtil(e.first, vis);
+    }
+public:
+    void addLocation(const string &s) {
+        if (get(s) != -1) { cout << "Location exists.\n"; return; }
+        id[s] = name.size();
+        name.push_back(s);
+        adj.emplace_back();
+        cout << "Location added.\n";
+    }
+    void addRoad(const string &a, const string &b, int w) {
+        int x = get(a), y = get(b);
+        if (x < 0 || y < 0) { cout << "Unknown location.\n"; return; }
+        adj[x].push_back({y, w});
+        adj[y].push_back({x, w});
+        edges.push_back({x, y, w});
+        cout << "Road added.\n";
+    }
+    void bfs(const string &s) {
+        int st = get(s);
+        if (st < 0) { cout << "Unknown location.\n"; return; }
+        vector<bool> vis(name.size(), false);
+        queue<int> q;
+        q.push(st); vis[st] = true;
+        cout << "BFS: ";
+        while (!q.empty()) {
+            int u = q.front(); q.pop();
+            cout << name[u] << " ";
+            for (auto &e : adj[u]) if (!vis[e.first]) { vis[e.first] = true; q.push(e.first); }
+        }
+        cout << endl;
+    }
+    void dfs(const string &s) {
+        int st = get(s);
+        if (st < 0) { cout << "Unknown location.\n"; return; }
+        vector<bool> vis(name.size(), false);
+        cout << "DFS: ";
+        dfsUtil(st, vis);
+        cout << endl;
+    }
+    /* Greedy: Dijkstra always expands the nearest unvisited node */
+    void shortestPath(const string &a, const string &b) {
+        int s = get(a), t = get(b), n = name.size();
+        if (s < 0 || t < 0) { cout << "Unknown location.\n"; return; }
+        vector<int> dist(n, INT_MAX), par(n, -1);
+        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<>> pq;
+        dist[s] = 0; pq.push({0, s});
+        while (!pq.empty()) {
+            auto [d, u] = pq.top(); pq.pop();
+            if (d > dist[u]) continue;
+            for (auto &e : adj[u])
+                if (dist[u] + e.second < dist[e.first]) {
+                    dist[e.first] = dist[u] + e.second;
+                    par[e.first] = u;
+                    pq.push({dist[e.first], e.first});
+                }
+        }
+        if (dist[t] == INT_MAX) { cout << "No route exists.\n"; return; }
+        vector<int> path;
+        for (int v = t; v != -1; v = par[v]) path.push_back(v);
+        reverse(path.begin(), path.end());
+        cout << "Shortest path: ";
+        for (size_t i = 0; i < path.size(); i++)
+            cout << name[path[i]] << (i + 1 < path.size() ? " -> " : "");
+        cout << "\nTotal distance: " << dist[t] << endl;
+    }
+    /* Greedy: Kruskal picks the cheapest edge that doesn't form a cycle */
+    void minimumNetwork() {
+        int n = name.size();
+        vector<Edge> e = edges;
+        if (!e.empty()) mergeSort(e, 0, e.size() - 1);   // Divide & Conquer
+        vector<int> p(n);
+        iota(p.begin(), p.end(), 0);
+        int total = 0, cnt = 0;
+        cout << "Minimum-cost road network:\n";
+        for (auto &x : e) {
+            int a = findSet(p, x.u), b = findSet(p, x.v);
+            if (a != b) {
+                p[a] = b;
+                total += x.w; cnt++;
+                cout << "  " << name[x.u] << " -- " << name[x.v] << " (" << x.w << ")\n";
+            }
+        }
+        cout << "Total cost: " << total << endl;
+        if (n > 0 && cnt != n - 1) cout << "Warning: city map is not fully connected.\n";
+    }
+    void display() {
+        for (size_t i = 0; i < name.size(); i++) {
+            cout << name[i] << ": ";
+            for (auto &e : adj[i]) cout << name[e.first] << "(" << e.second << ") ";
+            cout << endl;
+        }
+    }
+};
+
+int main() {
+    CityMap city;
+    int ch, w;
+    string a, b;
+    do {
+        cout << "\n===== SMART CITY NAVIGATION =====\n"
+             << "1. Add Location\n2. Add Road\n3. BFS Exploration\n4. DFS Exploration\n"
+             << "5. Shortest Path (Dijkstra)\n6. Minimum-Cost Network (Kruskal)\n"
+             << "7. Display Map\n0. Exit\nChoice: ";
+        cin >> ch;
+        switch (ch) {
+        case 1: cout << "Name: "; cin >> a; city.addLocation(a); break;
+        case 2: cout << "From To Distance: "; cin >> a >> b >> w; city.addRoad(a, b, w); break;
+        case 3: cout << "Start: "; cin >> a; city.bfs(a); break;
+        case 4: cout << "Start: "; cin >> a; city.dfs(a); break;
+        case 5: cout << "Source Destination: "; cin >> a >> b; city.shortestPath(a, b); break;
+        case 6: city.minimumNetwork(); break;
+        case 7: city.display(); break;
+        }
+    } while (ch != 0);
+    return 0;
+}
